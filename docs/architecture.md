@@ -61,114 +61,53 @@ The Task Queue is one component of a larger **Digital Transformation platform** 
 
 ---
 
-## Task Queue System: Component Diagram
+## Task Queue System: Component Overview
 
-```
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                           TASK QUEUE SYSTEM (Per Node)                          │
-├─────────────────────────────────────────────────────────────────────────────────┤
-│                                                                                 │
-│  ┌─────────────────────────────────────────────────────────────────────────┐    │
-│  │                            QUEUE LAYER                                  │    │
-│  │                                                                         │    │
-│  │   ┌─────────────────┐                    ┌─────────────────┐            │    │
-│  │   │   TaskQueue     │      push job      │   QueueWorker   │            │    │
-│  │   │   (Producer)    │ ──────────────────►│   (Consumer)    │            │    │
-│  │   │                 │    Beanstalkd      │                 │            │    │
-│  │   │ • dispatch()    │                    │ • consume()     │            │    │
-│  │   │ • scheduleRetry │                    │ • reserve/delete│            │    │
-│  │   └────────┬────────┘                    └────────┬────────┘            │    │
-│  │            │                                      │                     │    │
-│  └────────────┼──────────────────────────────────────┼─────────────────────┘    │
-│               │ createTask()                         │ invoke                   │
-│               ▼                                      ▼                          │
-│  ┌─────────────────────────────────────────────────────────────────────────┐    │
-│  │                           SERVICE LAYER                                 │    │
-│  │                                                                         │    │
-│  │   ┌───────────────────────────────────────────────────────────────┐     │    │
-│  │   │                      TaskProcessor                            │     │    │
-│  │   │                                                               │     │    │
-│  │   │   process()                                                   │     │    │
-│  │   │   ├── validateTaskAndCollector()                              │     │    │
-│  │   │   ├── startTask()                                             │     │    │
-│  │   │   │   ├── loadTaskData() ◄─── 3-tier recovery                 │     │    │
-│  │   │   │   └── workingTask.claimForProcessing() ◄─── atomic claim  │     │    │
-│  │   │   ├── executeTaskOperation()                                  │     │    │
-│  │   │   │   └── ScriptExecutor.execute()                            │     │    │
-│  │   │   └── finalize()                                              │     │    │
-│  │   │       ├── on success: workingTask.endSolving(true)            │     │    │
-│  │   │       └── on failure: handleRetry() or markFailed()           │     │    │
-│  │   └───────────────────────────────────────────────────────────────┘     │    │
-│  │                                                                         │    │
-│  └─────────────────────────────────────────────────────────────────────────┘    │
-│                                       │                                         │
-│                                       ▼                                         │
-│  ┌─────────────────────────────────────────────────────────────────────────┐    │
-│  │                            MODEL LAYER                                  │    │
-│  │                                                                         │    │
-│  │   ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐         │    │
-│  │   │  WorkingTask    │  │     Worker      │  │  DataCollector  │         │    │
-│  │   │                 │  │                 │  │                 │         │    │
-│  │   │ • status        │  │ • name          │  │ • config        │         │    │
-│  │   │ • retry_count   │  │ • running_tasks │  │ • script        │         │    │
-│  │   │ • worker_name   │  │                 │  │ • run_types     │         │    │
-│  │   │                 │  │ selectBestWorker│  │                 │         │    │
-│  │   │ claimForProcess │  │ startWorker()   │  │ handleTasks()   │         │    │
-│  │   │ endSolving()    │  │ stopWorker()    │  │ addTaskToQueue()│         │    │
-│  │   └────────┬────────┘  └─────────────────┘  └─────────────────┘         │    │
-│  │            │                                                            │    │
-│  └────────────┼────────────────────────────────────────────────────────────┘    │
-│               │                                                                 │
-│               ▼                                                                 │
-│  ┌─────────────────────────────────────────────────────────────────────────┐    │
-│  │                          DATABASE (MySQL)                               │    │
-│  │                                                                         │    │
-│  │   working_task          worker              data_collector              │    │
-│  │   ├─ id                 ├─ id               ├─ id                       │    │
-│  │   ├─ collector_id       ├─ name             ├─ collector_name           │    │
-│  │   ├─ status             ├─ host             ├─ config                   │    │
-│  │   ├─ retry_count        ├─ running_tasks    ├─ collector_script         │    │
-│  │   ├─ worker_name        └─ status           └─ run_types                │    │
-│  │   ├─ solving_at                                                         │    │
-│  │   └─ updated_on                                                         │    │
-│  │                                                                         │    │
-│  └─────────────────────────────────────────────────────────────────────────┘    │
-│                                                                                 │
-│  ┌─────────────────────────────────────────────────────────────────────────┐    │
-│  │                          HELPER LAYER                                   │    │
-│  │                                                                         │    │
-│  │   ┌─────────────────┐           ┌─────────────────┐                     │    │
-│  │   │   TaskHelper    │           │  ScriptExecutor │                     │    │
-│  │   │                 │           │                 │                     │    │
-│  │   │ • calculateRetry│           │ • execute()     │                     │    │
-│  │   │ • handleRetry() │           │ • executePython │                     │    │
-│  │   │ • logProcess()  │           │ • executeR()    │                     │    │
-│  │   │ • reportStatus()│           │ • executePhp()  │                     │    │
-│  │   └─────────────────┘           └─────────────────┘                     │    │
-│  │                                                                         │    │
-│  └─────────────────────────────────────────────────────────────────────────┘    │
-│                                                                                 │
-│  ┌─────────────────────────────────────────────────────────────────────────┐    │
-│  │                         RECOVERY (Cron Job)                             │    │
-│  │                                                                         │    │
-│  │   ┌───────────────────────────────────────────────────────────────┐     │    │
-│  │   │               RecoverStuckTasks                               │     │    │
-│  │   │                                                               │     │    │
-│  │   │   run()                                                       │     │    │
-│  │   │   ├── Find tasks in QUEUE/SOLVING/WAIT_FOR_RETRY              │     │    │
-│  │   │   │   with updated_on < cutoff time                           │     │    │
-│  │   │   │                                                           │     │    │
-│  │   │   └── For each stuck task:                                    │     │    │
-│  │   │       ├── Re-fetch from DB (prevent race)                     │     │    │
-│  │   │       ├── Skip if recently updated (< 60s)                    │     │    │
-│  │   │       ├── Increment retry_count if was SOLVING                │     │    │
-│  │   │       ├── If retry_count >= max: mark FAILED                  │     │    │
-│  │   │       └── Else: re-queue to best available worker             │     │    │
-│  │   └───────────────────────────────────────────────────────────────┘     │    │
-│  │                                                                         │    │
-│  └─────────────────────────────────────────────────────────────────────────┘    │
-│                                                                                 │
-└─────────────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph QUEUE["Queue Layer"]
+        TaskQueue["TaskQueue<br/>(Producer)"]
+        Beanstalkd["Beanstalkd"]
+        QueueWorker["QueueWorker<br/>(Consumer)"]
+    end
+
+    subgraph SERVICE["Service Layer"]
+        TaskProcessor["TaskProcessor"]
+    end
+
+    subgraph MODELS["Model Layer"]
+        WorkingTask["WorkingTask"]
+        Worker["Worker"]
+        DataCollector["DataCollector"]
+    end
+
+    subgraph HELPERS["Helper Layer"]
+        TaskHelper["TaskHelper"]
+        ScriptExecutor["ScriptExecutor"]
+    end
+
+    subgraph RECOVERY["Recovery Layer"]
+        RecoverStuckTasks["RecoverStuckTasks<br/>(Cron)"]
+    end
+
+    subgraph DB["Database (MySQL)"]
+        working_task[("working_task")]
+        worker[("worker")]
+        data_collector[("data_collector")]
+    end
+
+    TaskQueue -->|"put(job)"| Beanstalkd
+    Beanstalkd -->|"reserve(job)"| QueueWorker
+    QueueWorker -->|"process()"| TaskProcessor
+    TaskProcessor --> WorkingTask
+    TaskProcessor --> DataCollector
+    TaskProcessor --> TaskHelper
+    TaskProcessor --> ScriptExecutor
+    WorkingTask --> working_task
+    Worker --> worker
+    DataCollector --> data_collector
+    RecoverStuckTasks --> working_task
+    RecoverStuckTasks -->|"re-queue"| TaskQueue
 ```
 
 ---
@@ -177,178 +116,127 @@ The Task Queue is one component of a larger **Digital Transformation platform** 
 
 ### 1. Happy Path: Task Creation and Execution
 
-```
-┌─────────┐     ┌──────────────┐     ┌───────────┐     ┌─────────────┐     ┌─────────────┐
-│ Trigger │     │DataCollector │     │ TaskQueue │     │ QueueWorker │     │TaskProcessor│
-│ (Event) │     │              │     │           │     │  (Consumer) │     │             │
-└────┬────┘     └──────┬───────┘     └─────┬─────┘     └──────┬──────┘     └──────┬──────┘
-     │                 │                   │                  │                   │
-     │ handleTasks()   │                   │                  │                   │
-     │────────────────►│                   │                  │                   │
-     │                 │                   │                  │                   │
-     │                 │ createWorkingTask │                  │                   │
-     │                 │ (INSERT to DB)    │                  │                   │
-     │                 │───────────────────┤                  │                   │
-     │                 │                   │                  │                   │
-     │                 │   dispatch()      │                  │                   │
-     │                 │──────────────────►│                  │                   │
-     │                 │                   │                  │                   │
-     │                 │                   │   put(job)       │                   │
-     │                 │                   │  ────────────────►                   │
-     │                 │                   │   (Beanstalkd)   │                   │
-     │                 │                   │                  │                   │
-     │                 │                   │                  │ reserve(job)      │
-     │                 │                   │                  │◄──────────────    │
-     │                 │                   │                  │                   │
-     │                 │                   │                  │    process()      │
-     │                 │                   │                  │──────────────────►│
-     │                 │                   │                  │                   │
-     │                 │                   │                  │                   │ claimForProcessing()
-     │                 │                   │                  │                   │ (atomic UPDATE)
-     │                 │                   │                  │                   │
-     │                 │                   │                  │                   │ executeTaskOperation()
-     │                 │                   │                  │                   │
-     │                 │                   │                  │                   │ endSolving(success)
-     │                 │                   │                  │                   │
-     │                 │                   │                  │   return success  │
-     │                 │                   │                  │◄──────────────────│
-     │                 │                   │                  │                   │
-     │                 │                   │                  │ delete(job)       │
-     │                 │                   │                  │ ───────────────►  │
-     │                 │                   │                  │                   │
+```mermaid
+sequenceDiagram
+    participant Trigger as Trigger (Event)
+    participant DC as DataCollector
+    participant TQ as TaskQueue
+    participant BS as Beanstalkd
+    participant QW as QueueWorker
+    participant TP as TaskProcessor
+    participant WT as WorkingTask
+
+    Trigger->>DC: handleTasks(payload)
+    DC->>WT: createWorkingTask()
+    Note over WT: INSERT to DB<br/>status = QUEUE
+    DC->>TQ: dispatch(task_id, tube)
+    TQ->>BS: put(job)
+    
+    loop Consumer Loop
+        BS-->>QW: reserve(job)
+        QW->>TP: process(task_id)
+        TP->>WT: claimForProcessing()
+        Note over WT: Atomic UPDATE<br/>status = SOLVING
+        TP->>TP: executeTaskOperation()
+        TP->>WT: endSolving(success)
+        Note over WT: status = COMPLETED
+        QW->>BS: delete(job)
+    end
 ```
 
 ### 2. Failure Path: Retry with Exponential Backoff
 
-```
-┌─────────────┐     ┌──────────────┐     ┌───────────┐     ┌─────────────┐
-│TaskProcessor│     │  TaskHelper  │     │WorkingTask│     │ TaskQueue   │
-│             │     │              │     │           │     │             │
-└──────┬──────┘     └──────┬───────┘     └─────┬─────┘     └──────┬──────┘
-       │                   │                   │                  │
-       │ executeTaskOperation()                │                  │
-       │ ─────────────────►                    │                  │
-       │                   │                   │                  │
-       │   EXCEPTION!      │                   │                  │
-       │ ◄─────────────────                    │                  │
-       │                   │                   │                  │
-       │ handleRetry()     │                   │                  │
-       │──────────────────►│                   │                  │
-       │                   │                   │                  │
-       │                   │ calculateRetryParams()               │
-       │                   │ delay = base × 2^retryCount          │
-       │                   │                   │                  │
-       │                   │ retry_count++     │                  │
-       │                   │──────────────────►│                  │
-       │                   │                   │                  │
-       │                   │ status = WAIT_FOR_RETRY              │
-       │                   │──────────────────►│                  │
-       │                   │                   │                  │
-       │                   │    scheduleRetry(delay)              │
-       │                   │─────────────────────────────────────►│
-       │                   │                   │                  │
-       │                   │                   │   put(job, delay)│
-       │                   │                   │                  │ (Beanstalkd)
-       │                   │                   │                  │
-       │                   │                   │                  │
-       │ ─ ─ ─ ─ ─ ─ ─ ─(after delay, job becomes ready)─ ─ ─ ─ ─│
-       │                   │                   │                  │
-       │ process() ◄───────────────────────────────────(re-consumed)
-       │                   │                   │                  │
+```mermaid
+sequenceDiagram
+    participant TP as TaskProcessor
+    participant TH as TaskHelper
+    participant DC as DataCollector
+    participant WT as WorkingTask
+    participant TQ as TaskQueue
+    participant BS as Beanstalkd
+
+    TP->>TP: executeTaskOperation()
+    Note over TP: EXCEPTION!
+    
+    TP->>TH: handleRetry(task, config)
+    TH->>DC: getRetryConfig()
+    Note over TH: Read max_retries,<br/>base_delay from<br/>collector config
+    TH->>TH: calculateRetryParams()
+    Note over TH: delay = base × 2^retryCount
+    TH->>WT: retry_count++
+    TH->>WT: status = WAIT_FOR_RETRY
+    TH->>TQ: scheduleRetry(task_id, delay)
+    TQ->>BS: put(job, delay)
+    
+    Note over BS: After delay expires...
+    BS-->>TP: Job becomes ready<br/>→ re-processed
 ```
 
 ### 3. Recovery Path: Stuck Task Detection
 
-```
-┌──────────────────┐     ┌───────────┐     ┌──────────┐     ┌───────────┐
-│RecoverStuckTasks │     │WorkingTask│     │  Worker  │     │ TaskQueue │
-│    (Cron)        │     │   (DB)    │     │          │     │           │
-└────────┬─────────┘     └─────┬─────┘     └────┬─────┘     └─────┬─────┘
-         │                     │                │                 │
-         │ Find stuck tasks    │                │                 │
-         │ (status IN (...) AND updated_on < cutoff)              │
-         │────────────────────►│                │                 │
-         │                     │                │                 │
-         │   [task1, task2]    │                │                 │
-         │◄────────────────────│                │                 │
-         │                     │                │                 │
-         │                     │                │                 │
-         │ For each task:      │                │                 │
-         │ ──────────────────────────────────────────────────────│
-         │                     │                │                 │
-         │ Re-fetch (fresh)    │                │                 │
-         │────────────────────►│                │                 │
-         │                     │                │                 │
-         │ Check: was updated < 60s ago?        │                 │
-         │ (if yes, skip — someone else handling)                 │
-         │                     │                │                 │
-         │ If status == SOLVING:               │                 │
-         │   retry_count++     │                │                 │
-         │────────────────────►│                │                 │
-         │                     │                │                 │
-         │ If retry_count >= max:              │                 │
-         │   status = FAILED   │                │                 │
-         │────────────────────►│                │                 │
-         │                     │                │                 │
-         │ Else:               │                │                 │
-         │   selectBestWorker()│                │                 │
-         │─────────────────────────────────────►│                 │
-         │                     │                │                 │
-         │   status = QUEUE    │                │                 │
-         │   worker_name = ... │                │                 │
-         │────────────────────►│                │                 │
-         │                     │                │                 │
-         │   dispatch()        │                │                 │
-         │────────────────────────────────────────────────────────►
-         │                     │                │                 │
+```mermaid
+sequenceDiagram
+    participant Cron as RecoverStuckTasks
+    participant DB as Database
+    participant W as Worker
+    participant TQ as TaskQueue
+
+    Cron->>DB: Find stuck tasks<br/>(status IN [...] AND updated_on < cutoff)
+    DB-->>Cron: [task1, task2, ...]
+    
+    loop For each stuck task
+        Cron->>DB: Re-fetch task (fresh state)
+        
+        alt Recently updated (< configured threshold)
+            Note over Cron: Skip - another process<br/>may be handling it
+        else Stale task
+            alt status == SOLVING
+                Cron->>DB: retry_count++
+            end
+            
+            alt retry_count >= max (from collector config)
+                Cron->>DB: status = FAILED
+            else Can retry
+                Cron->>W: selectBestWorker()
+                W-->>Cron: worker_name
+                Cron->>DB: status = QUEUE, worker_name = ...
+                Cron->>TQ: dispatch(task_id, tube)
+            end
+        end
+    end
 ```
 
 ---
 
 ## Task Status State Machine
 
+```mermaid
+stateDiagram-v2
+    [*] --> QUEUE: Task created
+
+    QUEUE --> SOLVING: claimForProcessing()<br/>(atomic UPDATE succeeds)
+    
+    SOLVING --> COMPLETED: Success
+    SOLVING --> WAIT_FOR_RETRY: Failure<br/>(if retries remaining)
+    SOLVING --> FAILED: Failure<br/>(max retries exceeded)
+    SOLVING --> FAILED: Recovery detects crash<br/>(max retries exceeded)
+    SOLVING --> QUEUE: Recovery detects crash<br/>(retries remaining)
+    
+    WAIT_FOR_RETRY --> QUEUE: After delay expires<br/>(re-queued)
+    WAIT_FOR_RETRY --> FAILED: Max retries exceeded
+    
+    COMPLETED --> [*]
+    FAILED --> [*]
 ```
-                    ┌─────────────────────────────────────────────────────────┐
-                    │                                                         │
-                    ▼                                                         │
-            ┌───────────────┐                                                 │
-            │               │                                                 │
-   create   │    QUEUE      │◄──────────────────────────────────────────────┐ │
-   ────────►│    (0)        │                                               │ │
-            │               │                                               │ │
-            └───────┬───────┘                                               │ │
-                    │                                                       │ │
-                    │ claimForProcessing()                                  │ │
-                    │ (atomic UPDATE succeeds)                              │ │
-                    ▼                                                       │ │
-            ┌───────────────┐                                               │ │
-            │               │                                               │ │
-            │   SOLVING     │                                               │ │
-            │    (-2)       │                                               │ │
-            │               │                                               │ │
-            └───────┬───────┘                                               │ │
-                    │                                                       │ │
-        ┌───────────┼───────────┐                                           │ │
-        │           │           │                                           │ │
-        │ success   │ failure   │ crash                                     │ │
-        │           │           │ (worker dies)                             │ │
-        ▼           ▼           │                                           │ │
-┌───────────┐ ┌─────────────────┴───┐                                       │ │
-│           │ │                     │                                       │ │
-│ COMPLETED │ │  WAIT_FOR_RETRY     │───────────────────────────────────────┘ │
-│   (1)     │ │      (-3)           │    (after delay, re-processed)          │
-│           │ │                     │                                         │
-└───────────┘ └──────────┬──────────┘                                         │
-                         │                                                    │
-                         │ max retries exceeded                               │
-                         ▼                                                    │
-                  ┌───────────────┐                                           │
-                  │               │                                           │
-                  │    FAILED     │◄──────────────────────────────────────────┘
-                  │    (-1)       │    (recovery detects stale SOLVING
-                  │               │     + retry_count >= max)
-                  └───────────────┘
-```
+
+**Status Codes:**
+| Status | Code | Description |
+|--------|------|-------------|
+| QUEUE | 0 | Ready to be processed |
+| COMPLETED | 1 | Successfully finished |
+| FAILED | -1 | Permanently failed (max retries exceeded) |
+| SOLVING | -2 | Currently being processed |
+| WAIT_FOR_RETRY | -3 | Awaiting retry after delay |
 
 ---
 
@@ -373,24 +261,47 @@ WHERE id = ?
 
 Ensures task data is available even after node restarts or disk cleanup:
 
-```
-Tier 1: Load from working directory (runtime/datacollector/{id}/)
-    │
-    └── Missing? ──► Tier 2: Restore from task directory ZIP (tmp/collector/{id}/)
-                         │
-                         └── Missing? ──► Tier 3: Reconstruct from original source
-                                          (instance_stack or action_stack table)
+```mermaid
+flowchart TD
+    A[Load from working directory] --> B{Files exist?}
+    B -->|Yes| Z[Proceed with execution]
+    B -->|No| C[Restore from task directory ZIP]
+    C --> D{ZIP exists?}
+    D -->|Yes| E[Extract to working dir]
+    E --> Z
+    D -->|No| F[Reconstruct from original source]
+    F --> G[Re-fetch from instance_stack<br/>or action_stack table]
+    G --> Z
 ```
 
-### Exponential Backoff
+### Per-Collector Retry Configuration
 
-Prevents retry storms and gives external dependencies time to recover:
+Retry policies are **configured per DataCollector**, not hardcoded. Each collector defines its own retry behavior in its `config` JSON column:
 
+```json
+{
+  "task_retry_enabled": true,
+  "task_max_retry_count": 5,
+  "task_retry_delay_minutes": 5
+}
 ```
-Retry delay = base_minutes × 2^retry_count × 60 seconds
 
-Example (base = 5 minutes):
-  Attempt 1: 5 × 2^0 = 5 minutes
-  Attempt 2: 5 × 2^1 = 10 minutes
-  Attempt 3: 5 × 2^2 = 20 minutes
+**Retry delay formula:**
 ```
+delay = task_retry_delay_minutes × 2^retry_count × 60 seconds
+```
+
+**Example (with default base = 5 minutes):**
+
+| Attempt | Calculation | Delay |
+|---------|-------------|-------|
+| 1 | 5 × 2⁰ | 5 minutes |
+| 2 | 5 × 2¹ | 10 minutes |
+| 3 | 5 × 2² | 20 minutes |
+| 4 | 5 × 2³ | 40 minutes |
+| 5 | 5 × 2⁴ | 80 minutes |
+
+**Why per-collector?**
+- Different data sources have different reliability characteristics
+- Some collectors need aggressive retries, others need patient backoff
+- Allows fine-tuning without code changes

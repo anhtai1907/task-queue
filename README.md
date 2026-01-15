@@ -88,7 +88,7 @@ The system runs across a **Docker Swarm cluster** with multiple nodes, where eac
 | **TaskProcessor** | `src/Services/TaskProcessor.php` | Execution engine: validate → claim → execute → finalize |
 | **WorkingTask** | `src/Models/WorkingTask.php` | Task lifecycle: status transitions, atomic claiming |
 | **Worker** | `src/Models/Worker.php` | Worker metadata, load balancing |
-| **DataCollector** | `src/Models/DataCollector.php` | Collector configuration, task creation |
+| **DataCollector** | `src/Models/DataCollector.php` | Collector config, task creation, retry policies |
 | **TaskHelper** | `src/Helpers/TaskHelper.php` | Retry logic, exponential backoff, logging |
 | **ScriptExecutor** | `src/Helpers/ScriptExecutor.php` | Multi-language execution (PHP, Python, R, SQL) |
 | **RecoverStuckTasks** | `src/Commands/RecoverStuckTasks.php` | Cron: detects and re-queues orphaned tasks |
@@ -103,7 +103,7 @@ The system runs across a **Docker Swarm cluster** with multiple nodes, where eac
 |-----------|-------------------|
 | **At-least-once execution** | Beanstalkd TTR + database status + recovery cron |
 | **Delayed execution** | Beanstalkd native delay parameter |
-| **Retry on failure** | Exponential backoff: `base × 2^retryCount` minutes |
+| **Configurable retry** | Per-collector retry policy with exponential backoff |
 | **Crash recovery** | `RecoverStuckTasks` detects stale `SOLVING` status |
 | **No double-processing** | Atomic `UPDATE ... WHERE status IN (...)` prevents races |
 
