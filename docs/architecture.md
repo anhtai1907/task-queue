@@ -265,12 +265,12 @@ Ensures task data is available even after node restarts or disk cleanup:
 flowchart TD
     A[Load from working directory] --> B{Files exist?}
     B -->|Yes| Z[Proceed with execution]
-    B -->|No| C[Restore from task directory ZIP]
-    C --> D{ZIP exists?}
+    B -->|No| C[Restore from archived task directory]
+    C --> D{Archive exists?}
     D -->|Yes| E[Extract to working dir]
     E --> Z
     D -->|No| F[Reconstruct from original source]
-    F --> G[Re-fetch from instance_stack<br/>or action_stack table]
+    F --> G[Re-fetch from triggering event<br/>or form submission data]
     G --> Z
 ```
 
