@@ -263,11 +263,11 @@ Ensures task data is available even after node restarts or disk cleanup:
 
 ```mermaid
 flowchart TD
-    A[Load from working directory] --> B{Files exist?}
+    A["Load from runtime directory<br/>(runtime/data-collector-tasks/{id}/)"] --> B{Files exist?}
     B -->|Yes| Z[Proceed with execution]
-    B -->|No| C[Restore from archived task directory]
+    B -->|No| C["Restore from data directory<br/>(data/data-collector-tasks/{id}/)"]
     C --> D{Archive exists?}
-    D -->|Yes| E[Extract to working dir]
+    D -->|Yes| E[Extract to runtime dir]
     E --> Z
     D -->|No| F[Reconstruct from original source]
     F --> G[Re-fetch from triggering event<br/>or form submission data]

@@ -83,15 +83,15 @@ The system runs across a **Docker Swarm cluster** with multiple nodes, where eac
 
 | Component | File | Responsibility |
 |-----------|------|----------------|
-| **TaskQueue** | `src/Queue/TaskQueue.php` | Producer: dispatches tasks to Beanstalkd |
-| **QueueWorker** | `src/Queue/QueueWorker.php` | Consumer: reserves jobs, invokes processor |
-| **TaskProcessor** | `src/Services/TaskProcessor.php` | Execution engine: validate → claim → execute → finalize |
-| **WorkingTask** | `src/Models/WorkingTask.php` | Task lifecycle: status transitions, atomic claiming |
-| **Worker** | `src/Models/Worker.php` | Worker metadata, load balancing |
-| **DataCollector** | `src/Models/DataCollector.php` | Collector config, task creation, retry policies |
-| **TaskHelper** | `src/Helpers/TaskHelper.php` | Retry logic, exponential backoff, logging |
-| **ScriptExecutor** | `src/Helpers/ScriptExecutor.php` | Multi-language execution (PHP, Python, R, SQL) |
-| **RecoverStuckTasks** | `src/Commands/RecoverStuckTasks.php` | Cron: detects and re-queues orphaned tasks |
+| **TaskQueue** | `src/queue/TaskQueue.php` | Producer: dispatches tasks to Beanstalkd |
+| **QueueWorker** | `src/queue/QueueWorker.php` | Consumer: reserves jobs, invokes processor |
+| **TaskProcessor** | `src/services/TaskProcessor.php` | Execution engine: validate → claim → execute → finalize |
+| **WorkingTask** | `src/models/WorkingTask.php` | Task lifecycle: status transitions, atomic claiming |
+| **Worker** | `src/models/Worker.php` | Worker metadata, load balancing |
+| **DataCollector** | `src/models/DataCollector.php` | Collector config, task creation, retry policies |
+| **TaskHelper** | `src/helpers/TaskHelper.php` | Retry logic, exponential backoff, logging |
+| **ScriptExecutor** | `src/helpers/ScriptExecutor.php` | Multi-language execution (PHP, Python, R, SQL) |
+| **RecoverStuckTasks** | `src/commands/RecoverStuckTasks.php` | Cron: detects and re-queues orphaned tasks |
 
 ---
 
@@ -138,23 +138,23 @@ task-queue/
 ├── INTERVIEW.md                   # Live walkthrough guide for interviewers
 │
 ├── src/
-│   ├── Queue/                     # Producer and consumer
+│   ├── queue/                     # Producer and consumer
 │   │   ├── TaskQueue.php
 │   │   └── QueueWorker.php
 │   │
-│   ├── Models/                    # Data models (Yii ActiveRecord)
+│   ├── models/                    # Data models (Yii ActiveRecord)
 │   │   ├── WorkingTask.php
 │   │   ├── Worker.php
 │   │   └── DataCollector.php
 │   │
-│   ├── Services/                  # Business logic
+│   ├── services/                  # Business logic
 │   │   └── TaskProcessor.php
 │   │
-│   ├── Helpers/                   # Utility classes
+│   ├── helpers/                   # Utility classes
 │   │   ├── TaskHelper.php
 │   │   └── ScriptExecutor.php
 │   │
-│   └── Commands/                  # CLI commands
+│   └── commands/                  # CLI commands
 │       └── RecoverStuckTasks.php
 │
 ├── docs/
