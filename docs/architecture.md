@@ -1,6 +1,6 @@
 # Architecture
 
-This document provides visual diagrams and detailed component interactions for the Task Queue system.
+This document provides visual diagrams and detailed explanations of how the Task Queue system works internally. It is designed to help you understand both the structure and behavior of the system.
 
 ---
 
@@ -49,15 +49,76 @@ The Task Queue is one component of a larger **Digital Transformation platform** 
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-### Design Rationale: Per-Node Task Queues
+### Understanding the Diagram
 
-| Aspect | Design Choice | Rationale |
-|--------|---------------|-----------|
-| **Queue topology** | One Beanstalkd per node | Isolation, simplicity, no single point of failure |
-| **Task routing** | Tasks stay on originating node | Reduces cross-node coordination |
-| **Database** | Shared across nodes | Enables cross-node recovery and status visibility |
-| **Scaling** | Add workers within each node | Horizontal scaling without queue reconfiguration |
-| **Recovery** | Cron runs on admin node, queries shared DB | Can recover tasks from any node |
+The platform is a **single distributed application** — not three separate applications. Docker Swarm orchestrates the same application code across multiple nodes for availability and load distribution.
+
+**What each component does:**
+
+| Component | Description |
+|-----------|-------------|
+| **Load Balancer** | Receives incoming HTTP requests and routes them to one of the available nodes using round-robin or health-based routing. |
+| **Node (Docker Host)** | A physical or virtual machine running Docker. Each node hosts the same web application, its own Beanstalkd instance, and one or more worker processes. |
+| **Web App** | The PHP application that handles user requests. When a request triggers background work (e.g., form submission), the web app creates a task and dispatches it to the local Beanstalkd queue. |
+| **Task Queue System** | The focus of this repository. Manages task creation, dispatch, processing, and recovery. |
+| **Beanstalkd** | A lightweight message queue. Each node has its own instance. Workers on that node consume jobs from that instance. |
+| **Shared MySQL** | A single database shared by all nodes. Stores task metadata, collector configurations, and enables cross-node coordination. |
+
+### How a Request Flows Through the System
+
+Let's trace what happens when a user submits a form that triggers a data collection task:
+
+**Step 1: Request Arrives**
+- A user submits a form on the platform.
+- The load balancer routes this request to one of the nodes (e.g., Node 2).
+
+**Step 2: Web App Handles the Request**
+- Node 2's web application receives the request.
+- The application determines that this form submission requires background data processing (based on configured collectors).
+
+**Step 3: Task Creation**
+- The web app creates a `WorkingTask` record in the shared database with status `QUEUE`.
+- It writes payload files (JSON data) to the node's runtime directory: `runtime/data-collector-tasks/{task_id}/`.
+
+**Step 4: Queue Dispatch**
+- The `TaskQueue` component dispatches a job reference (just the task ID) to Node 2's local Beanstalkd queue.
+- The HTTP response returns immediately to the user — the work happens asynchronously.
+
+**Step 5: Worker Processing**
+- A `QueueWorker` process on Node 2 reserves the job from Beanstalkd.
+- The worker passes the task ID to `TaskProcessor` for execution.
+
+**Step 6: Task Execution**
+- `TaskProcessor` loads the payload files, executes the configured script (SQL, Python, R, or PHP), and updates the task status.
+- On success, the task moves to `COMPLETED`. On failure, it may be scheduled for retry.
+
+**Step 7: Cleanup**
+- Payload files are moved from the runtime directory to the data directory for archival.
+- The completed task record is preserved for audit purposes.
+
+### Why Per-Node Queues?
+
+A common question is: "Why not use a single centralized queue for all nodes?"
+
+We chose **per-node Beanstalkd instances** for these reasons:
+
+| Benefit | Explanation |
+|---------|-------------|
+| **Fault isolation** | If Node 1's Beanstalkd crashes, Nodes 2 and 3 continue operating normally. A centralized queue would be a single point of failure. |
+| **Simplicity** | No network latency or configuration for cross-node queue access. Each node is self-contained. |
+| **Data locality** | Tasks are processed on the same node where payload files were created. No need to transfer files across nodes. |
+| **Easy scaling** | To handle more load, we simply add more worker processes within each node. No queue reconfiguration needed. |
+
+### How Cross-Node Recovery Works
+
+The shared database enables recovery even though queues are isolated:
+
+1. A recovery cron job runs periodically (typically on an admin node).
+2. It queries the shared database for tasks that have been stuck (status = `SOLVING` for too long).
+3. Since all task metadata is in the shared database, the cron can find stuck tasks from any node.
+4. For each stuck task, it re-assigns the task to an available worker and re-queues it.
+
+This design gives us the **simplicity of per-node queues** with the **reliability of centralized coordination**.
 
 ---
 
@@ -77,6 +138,7 @@ flowchart TB
 
     subgraph MODELS["Model Layer"]
         WorkingTask["WorkingTask"]
+        CompletedTask["CompletedTask"]
         Worker["Worker"]
         DataCollector["DataCollector"]
     end
@@ -84,6 +146,7 @@ flowchart TB
     subgraph HELPERS["Helper Layer"]
         TaskHelper["TaskHelper"]
         ScriptExecutor["ScriptExecutor"]
+        FileUtils["FileUtils"]
     end
 
     subgraph RECOVERY["Recovery Layer"]
@@ -92,6 +155,7 @@ flowchart TB
 
     subgraph DB["Database (MySQL)"]
         working_task[("working_task")]
+        completed_task[("completed_task")]
         worker[("worker")]
         data_collector[("data_collector")]
     end
@@ -103,14 +167,44 @@ flowchart TB
     TaskProcessor --> DataCollector
     TaskProcessor --> TaskHelper
     TaskProcessor --> ScriptExecutor
+    TaskHelper --> FileUtils
     WorkingTask --> working_task
+    WorkingTask -->|"on complete"| CompletedTask
+    CompletedTask --> completed_task
     Worker --> worker
     DataCollector --> data_collector
     RecoverStuckTasks --> working_task
     RecoverStuckTasks -->|"re-queue"| TaskQueue
 ```
 
----
+### Understanding the Layers
+
+The system is organized into distinct layers, each with a clear responsibility:
+
+**Queue Layer** — Handles job dispatch and consumption
+- `TaskQueue` (Producer): Creates jobs and sends them to Beanstalkd. Called by the web app when background work is needed.
+- `Beanstalkd`: The message queue. Holds jobs until workers are ready to process them. Supports delays and timeouts.
+- `QueueWorker` (Consumer): A long-running process that watches the queue, reserves jobs, and invokes the processor.
+
+**Service Layer** — Contains the core business logic
+- `TaskProcessor`: The execution engine. Validates tasks, claims them atomically, loads payloads, executes scripts, handles failures, and finalizes results.
+
+**Model Layer** — Represents data entities
+- `WorkingTask`: The active task record. Tracks status, retry count, timestamps, and provides atomic claiming.
+- `CompletedTask`: Audit record created when a task completes successfully.
+- `DataCollector`: Configuration for what script to run, retry policies, and data paths.
+- `Worker`: Registry of available workers for load balancing.
+
+**Helper Layer** — Utility functions
+- `TaskHelper`: Placeholder replacement in scripts, webhook notifications, logging.
+- `ScriptExecutor`: Runs scripts in different languages (PHP, Python, R, SQL).
+- `FileUtils`: Safe JSON reading/writing and file operations.
+
+**Recovery Layer** — Handles failure cases
+- `RecoverStuckTasks`: A cron command that finds stuck tasks and re-queues them.
+
+**Database Layer** — Persistent storage
+- Tables store task metadata, configurations, and enable cross-node coordination.
 
 ## Sequence Diagrams
 
@@ -242,7 +336,11 @@ stateDiagram-v2
 
 ## Key Patterns
 
+This section provides quick reference for the core implementation patterns. For detailed explanations, design rationale, and code examples, see the linked feature documentation.
+
 ### Atomic Task Claiming
+
+→ **[Full documentation](./features/atomic-claiming.md)**
 
 Prevents race conditions when multiple workers try to process the same task:
 
@@ -257,7 +355,13 @@ WHERE id = ?
 -- Only proceed if affected_rows = 1
 ```
 
+**Key insight**: The database handles atomicity — no distributed locks required.
+
+---
+
 ### Three-Tier Payload Recovery
+
+→ **[Full documentation](./features/payload-recovery.md)**
 
 Ensures task data is available even after node restarts or disk cleanup:
 
@@ -274,9 +378,15 @@ flowchart TD
     G --> Z
 ```
 
+**Key insight**: Tasks can retry days after failure without data loss.
+
+---
+
 ### Per-Collector Retry Configuration
 
-Retry policies are **configured per DataCollector**, not hardcoded. Each collector defines its own retry behavior in its `config` JSON column:
+→ **[Full documentation](./features/retry-policies.md)**
+
+Retry policies are **configured per DataCollector**, not hardcoded:
 
 ```json
 {
@@ -286,22 +396,24 @@ Retry policies are **configured per DataCollector**, not hardcoded. Each collect
 }
 ```
 
-**Retry delay formula:**
-```
-delay = task_retry_delay_minutes × 2^retry_count × 60 seconds
-```
+**Retry delay formula:** `delay = base × 2^retry_count`
 
-**Example (with default base = 5 minutes):**
+| Attempt | Delay |
+|---------|-------|
+| 1 | 5 min |
+| 2 | 10 min |
+| 3 | 20 min |
+| 4 | 40 min |
+| 5 | 80 min |
 
-| Attempt | Calculation | Delay |
-|---------|-------------|-------|
-| 1 | 5 × 2⁰ | 5 minutes |
-| 2 | 5 × 2¹ | 10 minutes |
-| 3 | 5 × 2² | 20 minutes |
-| 4 | 5 × 2³ | 40 minutes |
-| 5 | 5 × 2⁴ | 80 minutes |
+**Key insight**: Different data sources need different retry strategies.
 
-**Why per-collector?**
-- Different data sources have different reliability characteristics
-- Some collectors need aggressive retries, others need patient backoff
-- Allows fine-tuning without code changes
+---
+
+## Related Documentation
+
+| Document | Focus |
+|----------|-------|
+| [README.md](../README.md) | High-level architecture, components, features |
+| [design-decisions.md](./design-decisions.md) | Trade-offs and alternatives |
+| [INTERVIEW.md](../INTERVIEW.md) | Walkthrough guide for presentations |
