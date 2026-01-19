@@ -8,7 +8,6 @@
 
 | Document | Purpose |
 |----------|---------|
-| **[INTERVIEW.md](./INTERVIEW.md)** | Walkthrough guide for live interview sessions |
 | **[docs/architecture.md](./docs/architecture.md)** | Visual diagrams, component interactions, sequence flows |
 | **[docs/design-decisions.md](./docs/design-decisions.md)** | Trade-offs, rationale, and scaling considerations |
 
@@ -196,7 +195,6 @@ The system follows a clear flow: **Producer → Queue → Consumer → Processor
 ```
 task-queue/
 ├── README.md                      # This file — start here
-├── INTERVIEW.md                   # Live walkthrough guide for interviewers
 │
 ├── src/
 │   ├── queue/                     # Producer and consumer
