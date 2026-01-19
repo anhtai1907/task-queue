@@ -415,4 +415,3 @@ Retry policies are **configured per DataCollector**, not hardcoded:
 | Document | Focus |
 |----------|-------|
 | [README.md](../README.md) | High-level architecture, components, features |
-| [design-decisions.md](./design-decisions.md) | Trade-offs and alternatives |

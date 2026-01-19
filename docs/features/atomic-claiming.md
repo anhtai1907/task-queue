@@ -173,4 +173,3 @@ The implementation can be found in:
 
 - [Crash Recovery](./crash-recovery.md) — How stuck tasks are detected and re-queued
 - [Task Lifecycle](./task-lifecycle.md) — Status transitions and state machine
-- [design-decisions.md](../design-decisions.md) — Trade-off analysis for at-least-once delivery

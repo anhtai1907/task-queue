@@ -9,7 +9,6 @@
 | Document | Purpose |
 |----------|---------|
 | **[docs/architecture.md](./docs/architecture.md)** | Visual diagrams, component interactions, sequence flows |
-| **[docs/design-decisions.md](./docs/design-decisions.md)** | Trade-offs, rationale, and scaling considerations |
 
 ---
 
@@ -175,8 +174,6 @@ The system follows a clear flow: **Producer → Queue → Consumer → Processor
 | **Global ordering** | Tasks may complete out of order across workers |
 | **Cross-node task migration** | Each node processes its own queue; shared DB enables recovery visibility |
 
-→ See [docs/design-decisions.md](./docs/design-decisions.md) for detailed trade-off analysis.
-
 ---
 
 ## Design Philosophy
@@ -220,7 +217,7 @@ task-queue/
 │
 ├── docs/
 │   ├── architecture.md            # Diagrams and component interactions
-│   └── design-decisions.md        # Trade-offs and rationale
+│   └── features/                  # Detailed feature documentation
 │
 └── schema/                        # Database migrations
     ├── m001_create_working_task.php
