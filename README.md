@@ -8,7 +8,10 @@
 
 | Document | Purpose |
 |----------|---------|
+| **[README.md](./README.md)** | Start here: overview, scope, and key guarantees |
 | **[docs/architecture.md](./docs/architecture.md)** | Visual diagrams, component interactions, sequence flows |
+| **[docs/data-model.md](./docs/data-model.md)** | Data model, tables, and relationships |
+| **[docs/features/](./docs/features/)** | Feature deep dives (task lifecycle → atomic claiming → at-least-once → retry → crash recovery → payload recovery) |
 
 ---
 
