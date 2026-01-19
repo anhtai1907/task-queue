@@ -49,17 +49,14 @@ A **hybrid task queue** combining:
 ## Key Features
 
 - [Guaranteed at-least-once task execution](./docs/features/at-least-once-delivery.md)
-- [Scheduling of tasks with configurable delays](./docs/features/task-scheduling.md)
-- [Automatic retry of failed tasks with exponential backoff](./docs/features/retry-policies.md)
-- [Automatic recovery of tasks in the event of a worker crash](./docs/features/crash-recovery.md)
 - [Atomic task claiming to prevent duplicate processing](./docs/features/atomic-claiming.md)
+- [Automatic retry of failed tasks with exponential backoff](./docs/features/retry-policies.md)
+- [Automatic recovery from worker crashes](./docs/features/crash-recovery.md)
 - [Three-tier payload recovery for data resilience](./docs/features/payload-recovery.md)
-- [Per-collector retry configuration](./docs/features/per-collector-config.md)
-- [Multi-language script execution (PHP, Python, R, SQL)](./docs/features/script-execution.md)
-- [Worker load balancing across the cluster](./docs/features/load-balancing.md)
 - [Task lifecycle tracking with status transitions](./docs/features/task-lifecycle.md)
-- [Webhook notifications for task status updates](./docs/features/webhook-notifications.md)
-- [Compressed archival of task artifacts](./docs/features/task-archival.md)
+- Task timeout and cancellation — Beanstalkd TTR ensures stuck jobs are released
+- Scheduling of tasks with configurable delays — native Beanstalkd delay parameter
+- Worker load balancing — tasks assigned to least-loaded workers
 
 ---
 
