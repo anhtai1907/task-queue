@@ -184,14 +184,30 @@ The system follows a clear flow: **Producer → Queue → Consumer → Processor
 
 ---
 
+## Technical Stack
+
+- **Language**: PHP (Yii 1.x)
+- **Queue**: Beanstalkd (via Pheanstalk)
+- **Database**: MySQL (task metadata + recovery ledger)
+- **Worker processes**: Yii console commands consuming Beanstalkd tubes
+- **Scripts**: SQL, PHP, Python, R (collector execution)
+- **Storage**: Local filesystem (payloads, logs, archives)
+
+---
+
 ## Design Philosophy
 
-| Principle | Manifestation |
-|-----------|---------------|
-| **Reliability over simplicity** | Hybrid DB + queue architecture for durability |
-| **Explicit over implicit** | Status constants, atomic claims, logged transitions |
-| **Recovery-first** | Assume workers will crash; design for it |
-| **Horizontal scaling** | Add workers per node, not complexity |
+**Separation of Concerns**  
+Queueing, execution, and persistence live in distinct layers. This keeps responsibilities clear and makes failures easier to reason about.
+
+**Reliability First**  
+The system favors durability and recovery over minimal components. A database ledger plus a queue ensures tasks are not silently lost.
+
+**Explicit State Transitions**  
+Task status changes are tracked in the database. This makes retries, recovery, and debugging predictable.
+
+**Pragmatic Scalability**  
+Scaling is done by adding workers per node and keeping queues local, avoiding unnecessary coordination complexity.
 
 ---
 
