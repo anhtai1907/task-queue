@@ -46,15 +46,20 @@ A **hybrid task queue** combining:
 
 ## Key Features
 
-- [Guaranteed at-least-once task execution](./docs/features/at-least-once-delivery.md)
+**Delivery and Execution**
+- [Task lifecycle tracking with status transitions](./docs/features/task-lifecycle.md)
 - [Atomic task claiming to prevent duplicate processing](./docs/features/atomic-claiming.md)
+- [Guaranteed at-least-once task execution](./docs/features/at-least-once-delivery.md)
+
+**Reliability and Recovery**
 - [Automatic retry of failed tasks with exponential backoff](./docs/features/retry-policies.md)
 - [Automatic recovery from worker crashes](./docs/features/crash-recovery.md)
 - [Three-tier payload recovery for data resilience](./docs/features/payload-recovery.md)
-- [Task lifecycle tracking with status transitions](./docs/features/task-lifecycle.md)
-- Task timeout and cancellation — Beanstalkd TTR ensures stuck jobs are released
+
+**Retry and Scheduling**
 - Scheduling of tasks with configurable delays — native Beanstalkd delay parameter
 - Worker load balancing — tasks assigned to least-loaded workers
+- Task timeout and cancellation — Beanstalkd TTR ensures stuck jobs are released
 
 ---
 
